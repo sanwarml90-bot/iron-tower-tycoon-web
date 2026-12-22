@@ -35,6 +35,21 @@ window.Collisions = (function () {
     });
   }
 
+  function removeByIdPrefix(prefix) {
+    for (let i = staticBoxes.length - 1; i >= 0; i--) {
+      if (staticBoxes[i].id && staticBoxes[i].id.indexOf(prefix) === 0) staticBoxes.splice(i, 1);
+    }
+    for (let i = dynamicCircles.length - 1; i >= 0; i--) {
+      if (dynamicCircles[i].id && dynamicCircles[i].id.indexOf(prefix) === 0) dynamicCircles.splice(i, 1);
+    }
+  }
+
+  function setBoxEnabled(id, enabled) {
+    for (let i = 0; i < staticBoxes.length; i++) {
+      if (staticBoxes[i].id === id) staticBoxes[i].enabled = !!enabled;
+    }
+  }
+
   function setDoorOpen(floorIdx, isOpen) {
     const id = "door_f" + floorIdx;
     for (let i = 0; i < staticBoxes.length; i++) {
@@ -79,7 +94,7 @@ window.Collisions = (function () {
     const ignoreDoorId = opts && opts.ignoreDoorId;
     const ignoreVehicleId = opts && opts.ignoreVehicleId;
     const ignoreTowerWalls = opts && opts.ignoreTowerWalls;
-    const maxCity = 78;
+    const maxCity = 112; // includes multiplayer player-plot district
 
     let hit = false;
 
@@ -157,6 +172,8 @@ window.Collisions = (function () {
     clearAll,
     clearKind,
     clearDynamicKind,
+    removeByIdPrefix,
+    setBoxEnabled,
     addBox,
     addCircle,
     updateCircle,

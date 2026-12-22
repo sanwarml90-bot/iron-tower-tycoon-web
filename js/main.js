@@ -100,6 +100,7 @@
       renderer.shadowMap.enabled = true;
     }
     renderer.setSize(window.innerWidth, window.innerHeight, false);
+    if (window.World && window.World.setShadowQuality) window.World.setShadowQuality(q);
   }
   applyGraphics();
   window.addEventListener("resize", () => {
@@ -109,7 +110,8 @@
   });
 
   // Build World, Tower, Combat
-  window.World.init(scene);
+  window.World.init(scene, renderer);
+  applyGraphics();
   window.Tower.init(scene);
   window.Tower.rebuildFromState(state);
   window.Combat.init(scene);
@@ -142,6 +144,16 @@
     ridingVehicle: null,
     dead: false,
   };
+
+  // Multiplayer (optional layer; single-player works without it)
+  if (window.Multiplayer) {
+    window.Multiplayer.init(scene, player, () => {
+      teleportSafe("tower");
+      player.hp = player.maxHp;
+      player.energy = player.maxEnergy;
+      player.dead = false;
+    });
+  }
 
   function swapSuitMesh(sDef) {
     scene.remove(heroMesh);
@@ -364,6 +376,12 @@
     window.UI.toast(`⭐ PRESTIGE ${keepPrestige}! Permanent +${keepPrestige * 35}% Cash!`, "#fde047");
   });
   document.getElementById("btnSettings").onclick = () => window.UI.openSettings(state, applyGraphics, teleportSafe);
+  document.getElementById("btnMulti").onclick = () => {
+    if (window.Multiplayer) window.Multiplayer.openJoinModal();
+  };
+  document.getElementById("hudMpPill").onclick = () => {
+    if (window.Multiplayer) window.Multiplayer.openJoinModal();
+  };
   document.getElementById("hudLockPill").onclick = () => {
     if (window.Tower.isNearDoor(player.pos)) {
       const ld = window.GAME_DATA.LOCK_LEVELS[(state.lockLevel || 1) - 1];
@@ -408,7 +426,11 @@
     if (player.flying && player.pos.y < 1.2) player.pos.y = 2.0;
     window.AudioFX.teleport();
   }
-  document.getElementById("btnPunch").onclick = () => { if (!player.dead && !window.GAME_PAUSED) window.Combat.doPunch(player, state); };
+  document.getElementById("btnPunch").onclick = () => {
+    if (player.dead || window.GAME_PAUSED) return;
+    window.Combat.doPunch(player, state);
+    if (window.Multiplayer) window.Multiplayer.tryAttack(24 + (state.level || 1) * 4, 3.6);
+  };
   document.getElementById("btnJump").onclick = () => {
     if (player.dead || player.flying || window.GAME_PAUSED) return;
     if (player.vy === 0) {
@@ -522,7 +544,11 @@
     if (keys["KeyW"] || keys["ArrowUp"]) iz -= 1;
     if (keys["KeyS"] || keys["ArrowDown"]) iz += 1;
     if (keys["Space"]) { if (!player.flying && player.vy === 0) player.vy = 13.5; }
-    if (keys["KeyF"]) { window.Combat.doPunch(player, state); keys["KeyF"] = false; }
+    if (keys["KeyF"]) {
+      window.Combat.doPunch(player, state);
+      if (window.Multiplayer) window.Multiplayer.tryAttack(24 + (state.level || 1) * 4, 3.6);
+      keys["KeyF"] = false;
+    }
 
     const mag = Math.hypot(ix, iz);
     if (mag > 1) { ix /= mag; iz /= mag; }
@@ -542,7 +568,11 @@
     if (!photoMode && mag > 0.08) {
       player.pos.x += moveDirX * moveSpeed * dt;
       player.pos.z += moveDirZ * moveSpeed * dt;
-      player.yaw = Math.atan2(moveDirX, moveDirZ);
+      const targetYaw = Math.atan2(moveDirX, moveDirZ);
+      let yawDiff = targetYaw - player.yaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      player.yaw += yawDiff * Math.min(1, dt * 11);
       player.walkPhase += dt * moveSpeed * 1.15;
     }
 
@@ -598,17 +628,16 @@
     const ud = heroMesh.userData;
     const moving = mag > 0.08;
     ud.shieldDome.visible = buffs.shield > 0;
-    heroMesh.traverse((o) => {
-      if (o.isMesh && o.material && o.material !== ud.shieldDome.material) {
-        if (buffs.invisible > 0) {
-          o.material.transparent = true;
-          o.material.opacity = 0.28;
-        } else if (o.material.opacity === 0.28) {
-          o.material.opacity = 1.0;
-          o.material.transparent = false;
+    const wantInvisible = buffs.invisible > 0;
+    if (ud._invisibleApplied !== wantInvisible) {
+      ud._invisibleApplied = wantInvisible;
+      heroMesh.traverse((o) => {
+        if (o.isMesh && o.material && o.material !== ud.shieldDome.material) {
+          o.material.transparent = wantInvisible;
+          o.material.opacity = wantInvisible ? 0.28 : 1.0;
         }
-      }
-    });
+      });
+    }
 
     if (player.flying) {
       ud.body.rotation.x = THREE.MathUtils.lerp(ud.body.rotation.x, moving ? 1.1 : 0.22, dt * 8);
@@ -661,6 +690,7 @@
       }
     );
     window.Combat.update(dt, player, state, handlePlayerDefeated);
+    if (window.Multiplayer) window.Multiplayer.update(dt);
 
     // Tutorial checks
     if (state.tutorialStep === 0 && state.totalEarned > 10) state.tutorialStep = 1;
@@ -796,6 +826,10 @@
 
     window.UI.updateHUD(player, state, (pid) => {
       window.Combat.castPower(pid, player, state, toggleFly);
+      const pDef = window.GAME_DATA.POWERS.find((p) => p.id === pid);
+      if (pDef && pDef.dmg > 0 && window.Multiplayer) {
+        window.Multiplayer.tryAttack(pDef.dmg * 0.7, 15);
+      }
     });
     renderer.render(scene, camera);
   }

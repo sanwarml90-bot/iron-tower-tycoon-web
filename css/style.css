@@ -772,3 +772,8 @@ html, body {
   .stat-cluster { max-width: 72%; }
   .pill { font-size: 11px; padding: 3px 7px; }
 }
+
+/* Multiplayer */
+.pill.mp { border-color: #38bdf8; color: #7dd3fc; cursor: pointer; }
+.pill.mp.mp-on { border-color: #22c55e; color: #86efac; }
+.menu-btn.mp-btn { border-color: rgba(56,189,248,0.65); color: #7dd3fc; }

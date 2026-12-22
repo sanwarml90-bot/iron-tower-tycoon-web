@@ -214,6 +214,19 @@ window.Models = (function () {
       headGroup.add(eye);
     });
 
+    // Mouth slit + ear discs + helmet seam
+    box(headGroup, 0.13 * bulk, 0.022 * bulk, 0.02, darkJoint, 0, -0.015, 0.205 * bulk);
+    [-1, 1].forEach((side) => {
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.065 * bulk, 0.065 * bulk, 0.04, 12), secondary);
+      ear.rotation.z = Math.PI / 2;
+      ear.position.set(side * 0.215 * bulk, 0.1, 0);
+      headGroup.add(ear);
+    });
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(0.222 * bulk, 0.012 * bulk, 6, 22), darkJoint);
+    seam.scale.set(0.92, 1.06, 1);
+    seam.position.set(0, 0.14, 0.01);
+    headGroup.add(seam);
+
     // Hulkbuster armored dome hood + extra chest floodlights!
     if (isHulk) {
       const hood = new THREE.Mesh(
@@ -706,22 +719,23 @@ window.Models = (function () {
   function paintMat(color) {
     return vehMat("paint_" + color, () =>
       new THREE.MeshPhysicalMaterial({
-        color: color, metalness: 0.12, roughness: 0.34,
-        clearcoat: 0.9, clearcoatRoughness: 0.14,
+        color: color, metalness: 0.28, roughness: 0.26,
+        clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 1.15,
       })
     );
   }
   function glassMat() {
     return vehMat("glass", () =>
       new THREE.MeshPhysicalMaterial({
-        color: 0x14222e, metalness: 0.1, roughness: 0.06,
-        clearcoat: 1.0, clearcoatRoughness: 0.05,
+        color: 0x101c26, metalness: 0.15, roughness: 0.04,
+        clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.7,
+        transparent: true, opacity: 0.94,
       })
     );
   }
   function chromeMat() {
     return vehMat("chrome", () =>
-      new THREE.MeshStandardMaterial({ color: 0xd7dde6, metalness: 0.95, roughness: 0.16 })
+      new THREE.MeshStandardMaterial({ color: 0xd7dde6, metalness: 0.98, roughness: 0.1, envMapIntensity: 1.5 })
     );
   }
   function plasticMat() {
@@ -783,11 +797,11 @@ window.Models = (function () {
   // Extrude a side-profile Shape (x = length, front +x; y = height)
   // across the vehicle width. Result: front faces +Z.
   function profileMesh(shape, width, mat, bevel) {
-    const b = bevel === undefined ? 0.055 : bevel;
+    const b = bevel === undefined ? 0.1 : bevel;
     const depth = Math.max(0.05, width - b * 2);
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: depth, bevelEnabled: true, bevelThickness: b,
-      bevelSize: b * 0.85, bevelSegments: 2, curveSegments: 10, steps: 1,
+      bevelSize: b * 0.9, bevelSegments: 4, curveSegments: 14, steps: 1,
     });
     geo.translate(0, 0, -depth / 2);
     const m = new THREE.Mesh(geo, mat);
@@ -887,6 +901,80 @@ window.Models = (function () {
       box(g, 0.03, 0.035, 0.2, chromeMat(), side * (halfW + 0.005), cfg.beltY - 0.14, -0.72);
     });
 
+    // ---- Sculpted sides: fender bulges, door crease, handles line, interior ----
+    const seatMat2 = vehMat("carseat", () =>
+      new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.9 }));
+    // Interior visible through glass: dash, steering, seats
+    box(g, glassW - 0.24, 0.16, 0.42, seatMat2, 0, cfg.beltY + 0.08, cfg.glassFrontX - 0.34);
+    const steer = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.028, 8, 18), seatMat2);
+    steer.position.set(-0.38, cfg.beltY + 0.2, cfg.glassFrontX - 0.55);
+    steer.rotation.x = -0.5;
+    g.add(steer);
+    [-0.4, 0.4].forEach((sx) => {
+      const seat = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), seatMat2);
+      seat.scale.set(0.85, 1.25, 0.55);
+      seat.position.set(sx, cfg.beltY + 0.18, cfg.bPillarZ - 0.28);
+      g.add(seat);
+      const bench = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), seatMat2);
+      bench.scale.set(1.9, 1.05, 0.5);
+      bench.position.set(0, cfg.beltY + 0.12, cfg.glassRearX + 0.34);
+      g.add(bench);
+    });
+    // Windshield wipers
+    [-0.34, 0.3].forEach((sx) => {
+      tube(g, sx, cfg.beltY + 0.05, cfg.glassFrontX - 0.04,
+        sx + 0.22, cfg.beltY + 0.34, cfg.glassFrontX - 0.3, 0.016, plasticMat());
+    });
+    [-1, 1].forEach((side) => {
+      // Rounded fender haunches over both wheels (kills the flat slab side)
+      [cfg.wheelZ, -cfg.wheelZ].forEach((wz) => {
+        const haunch = new THREE.Mesh(new THREE.SphereGeometry(cfg.wheelR + 0.24, 14, 10), paint);
+        haunch.scale.set(0.34, 0.92, 1.55);
+        haunch.position.set(side * (halfW - 0.07), cfg.wheelR + 0.3, wz);
+        haunch.castShadow = true;
+        g.add(haunch);
+        // Arch lip trim
+        const lip = new THREE.Mesh(
+          new THREE.TorusGeometry(cfg.wheelR + 0.1, 0.045, 8, 20, Math.PI), plasticMat());
+        lip.rotation.y = Math.PI / 2;
+        lip.position.set(side * (halfW + 0.015), cfg.wheelR + 0.02, wz);
+        g.add(lip);
+      });
+      // Door shut-lines + character crease along the flank
+      const creaseY = cfg.beltY - 0.3;
+      tube(g, side * (halfW + 0.012), creaseY + 0.06, cfg.wheelZ - 0.55,
+        side * (halfW + 0.012), creaseY - 0.04, -cfg.wheelZ + 0.55, 0.018, chromeMat());
+      [0.42, -0.52].forEach((dz) => {
+        tube(g, side * (halfW + 0.008), cfg.beltY - 0.06, dz,
+          side * (halfW + 0.008), 0.34, dz - 0.05, 0.012, plasticMat());
+      });
+      // Side indicator + fuel flap
+      box(g, 0.025, 0.05, 0.16, indicatorMat(), side * (halfW + 0.01), cfg.beltY - 0.18, cfg.wheelZ - 0.62);
+      const flap = new THREE.Mesh(new THREE.CircleGeometry(0.09, 14), paint);
+      flap.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      flap.position.set(side * (halfW + 0.012), cfg.beltY - 0.16, -cfg.wheelZ + 0.42);
+      g.add(flap);
+    });
+    // Rounded hood + trunk crowns so top surfaces are not flat slabs
+    const hoodCrown = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), paint);
+    hoodCrown.scale.set(halfW - 0.14, 0.17, Math.max(0.5, (front - cfg.hoodX) * 0.62));
+    hoodCrown.position.set(0, cfg.hoodY - 0.1, (front + cfg.hoodX) / 2 + 0.08);
+    hoodCrown.castShadow = true;
+    g.add(hoodCrown);
+    const trunkCrown = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), paint);
+    trunkCrown.scale.set(halfW - 0.16, 0.15, Math.max(0.42, (cfg.trunkX - rear) * 0.6));
+    trunkCrown.position.set(0, cfg.trunkY - 0.09, (rear + cfg.trunkX) / 2);
+    g.add(trunkCrown);
+    // Curved roof skin over the flat roof panel
+    const roofSkin = new THREE.Mesh(
+      new THREE.CylinderGeometry(halfW + 0.55, halfW + 0.55, roofLen + 0.1, 18, 1, true, Math.PI * 0.86, Math.PI * 0.28),
+      paint);
+    roofSkin.rotation.x = Math.PI / 2;
+    roofSkin.scale.set(1, 1, 0.32);
+    roofSkin.position.set(0, cfg.roofY - (halfW + 0.55) * 0.32 + 0.16, (cfg.roofFrontX + cfg.roofRearX) / 2);
+    roofSkin.castShadow = true;
+    g.add(roofSkin);
+
     // ---- Wheels + dark wheel arches ----
     const wheels = [];
     [[-1, cfg.wheelZ], [1, cfg.wheelZ], [-1, -cfg.wheelZ], [1, -cfg.wheelZ]].forEach(([side, wz]) => {
@@ -936,6 +1024,31 @@ window.Models = (function () {
       ex.position.set(side * halfW * 0.58, 0.26, rz - 0.04);
       g.add(ex);
     });
+
+    // Rounded bumper bars + DRL strips + grille slats + rear diffuser
+    [[fz - 0.02, 0.42], [rz + 0.02, 0.44]].forEach(([bz, by]) => {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, W - 0.24, 14), paint);
+      bar.rotation.z = Math.PI / 2;
+      bar.scale.set(1, 1, 0.72);
+      bar.position.set(0, by, bz);
+      bar.castShadow = true;
+      g.add(bar);
+    });
+    [-1, 1].forEach((side) => {
+      const drl = box(g, 0.42, 0.045, 0.04, headlightMat(), side * halfW * 0.66, cfg.noseY + 0.16, fz + 0.01, -0.1);
+      drl.castShadow = false;
+      const housing = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), plasticMat());
+      housing.scale.set(1.6, 0.66, 0.4);
+      housing.position.set(side * halfW * 0.68, cfg.noseY + 0.05, fz - 0.07);
+      g.add(housing);
+    });
+    for (let gi = -2; gi <= 2; gi++) {
+      box(g, 0.045, 0.17, 0.03, chromeMat(), gi * W * 0.1, cfg.noseY - 0.04, fz + 0.045, -0.12);
+    }
+    box(g, W * 0.62, 0.16, 0.12, plasticMat(), 0, 0.2, rz + 0.03);
+    for (let di = -3; di <= 3; di++) {
+      box(g, 0.04, 0.13, 0.14, plasticMat(), di * W * 0.09, 0.2, rz + 0.02);
+    }
 
     addMirrors(g, halfW - 0.08, cfg.beltY + 0.16, cfg.glassFrontX - 0.18, paint);
     // Shark-fin antenna

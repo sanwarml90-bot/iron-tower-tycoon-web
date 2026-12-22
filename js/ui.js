@@ -1173,6 +1173,7 @@ window.UI = (function () {
     openOfflineEarnings,
     openDefeatedModal,
     openAdModal,
+    openModal,
     closeModal,
     hasOpenModal: () => !!activeModal,
     isModalLocked: () => modalLocked,

@@ -21,8 +21,42 @@ window.World = (function () {
 
   const CITY_HALF = 86;
 
-  function init(scn) {
+  function init(scn, renderer) {
     scene = scn;
+    // Image-based reflections: tiny gradient sky/city env scene -> PMREM.
+    // This is what makes car paint, glass and hero armor actually shine.
+    if (renderer && THREE.PMREMGenerator) {
+      try {
+        const envScene = new THREE.Scene();
+        const skyGeo = new THREE.SphereGeometry(50, 16, 12);
+        const skyMat = new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+          fragmentShader: "varying vec3 vP; void main(){ float h = normalize(vP).y * 0.5 + 0.5;" +
+            " vec3 c = mix(vec3(0.16,0.18,0.2), vec3(0.45,0.68,0.95), smoothstep(0.42,0.85,h));" +
+            " c = mix(vec3(0.1,0.12,0.1), c, smoothstep(0.0,0.42,h)); gl_FragColor = vec4(c,1.0); }",
+        });
+        envScene.add(new THREE.Mesh(skyGeo, skyMat));
+        const sunBall = new THREE.Mesh(
+          new THREE.SphereGeometry(4, 10, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        sunBall.position.set(28, 34, 16);
+        envScene.add(sunBall);
+        for (let i = 0; i < 10; i++) {
+          const tower = new THREE.Mesh(
+            new THREE.BoxGeometry(6, 14 + (i % 4) * 6, 6),
+            new THREE.MeshBasicMaterial({ color: i % 2 ? 0x8fa8bf : 0x5b6b7d })
+          );
+          const ang = (i / 10) * Math.PI * 2;
+          tower.position.set(Math.cos(ang) * 34, 8, Math.sin(ang) * 34);
+          envScene.add(tower);
+        }
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromScene(envScene, 0.05).texture;
+        pmrem.dispose();
+      } catch (_) { /* reflections optional, game still runs */ }
+    }
     streetGlows = [];
     citizens = [];
     traffic = [];
@@ -41,11 +75,14 @@ window.World = (function () {
     sunLight = new THREE.DirectionalLight(0xfff6dc, 1.35);
     sunLight.position.set(48, 72, 34);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.left = -48;
-    sunLight.shadow.camera.right = 48;
-    sunLight.shadow.camera.top = 48;
-    sunLight.shadow.camera.bottom = -48;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.left = -42;
+    sunLight.shadow.camera.right = 42;
+    sunLight.shadow.camera.top = 42;
+    sunLight.shadow.camera.bottom = -42;
+    sunLight.shadow.bias = -0.0006;
+    sunLight.shadow.normalBias = 0.03;
+    scene.add(sunLight.target);
     sunLight.shadow.camera.near = 5;
     sunLight.shadow.camera.far = 170;
     scene.add(sunLight);
@@ -188,6 +225,58 @@ window.World = (function () {
     plaza.receiveShadow = true;
     scene.add(plaza);
 
+    // Sidewalks + curbs flanking the ring road, plaza planters & benches
+    const walkMat = new THREE.MeshStandardMaterial({ color: 0x9aa5b1, roughness: 0.9 });
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xd6dbe2, roughness: 0.85 });
+    [16.2, 27.8, -16.2, -27.8].forEach((c) => {
+      [[0, c, 120, 1.7], [c, 0, 1.7, 120]].forEach(([x, z, w, d]) => {
+        const walk = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), walkMat);
+        walk.position.set(x, 0.05, z);
+        walk.receiveShadow = true;
+        scene.add(walk);
+      });
+    });
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x1e7a3c, roughness: 0.9, flatShading: true });
+    const flowerMats = [0xef4444, 0xfacc15, 0xec4899, 0xf8fafc].map(
+      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }));
+    const planterMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 });
+    [[-13, 15.2], [13, 15.2], [-13, -15.2], [13, -15.2], [15.2, 0], [-15.2, 0]].forEach(([px, pz], pi) => {
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.55, 1.1), planterMat);
+      planter.position.set(px, 0.28, pz);
+      planter.castShadow = true;
+      scene.add(planter);
+      for (let bi = 0; bi < 4; bi++) {
+        const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), bushMat);
+        bush.position.set(px - 1.25 + bi * 0.85, 0.78, pz);
+        bush.castShadow = true;
+        scene.add(bush);
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), flowerMats[(pi + bi) % 4]);
+        fl.position.set(px - 1.25 + bi * 0.85, 1.12, pz + 0.22);
+        scene.add(fl);
+      }
+      if (window.Collisions) window.Collisions.addBox("planter_" + pi, px, pz, 3.4, 1.1, 0, 1.1, "world");
+    });
+    // Benches facing the plaza
+    const benchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.85 });
+    [[-8, 15.4, 0], [8, 15.4, 0], [-8, -15.4, Math.PI], [8, -15.4, Math.PI]].forEach(([bx, bz, ry], bi) => {
+      const bench = new THREE.Group();
+      bench.position.set(bx, 0, bz);
+      bench.rotation.y = ry;
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 0.6), benchMat);
+      seat.position.y = 0.5;
+      bench.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 0.09), benchMat);
+      back.position.set(0, 0.85, -0.28);
+      bench.add(back);
+      [-1, 1].forEach((side) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.55), planterMat);
+        leg.position.set(side * 1.05, 0.25, 0);
+        bench.add(leg);
+      });
+      scene.add(bench);
+      if (window.Collisions) window.Collisions.addBox("bench_" + bi, bx, bz, 2.4, 0.7, 0, 1.1, "world");
+    });
+
     // Streetlights along main plaza corners & boulevards
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.4 });
     const bulbCoords = [
@@ -246,6 +335,37 @@ window.World = (function () {
       scene.add(mesh);
       if (window.Collisions) window.Collisions.addBox("shop_" + b.sign, b.x, b.z, b.w, b.d, 0, b.h, "world");
 
+      // Roof parapet + AC units + glass storefront + awning
+      const parapet = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w + 0.35, 0.55, b.d + 0.35),
+        new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.7 }));
+      parapet.position.set(b.x, b.h + 0.2, b.z);
+      scene.add(parapet);
+      [-0.28, 0.24].forEach((fx) => {
+        const ac = new THREE.Mesh(
+          new THREE.BoxGeometry(1.7, 1.0, 1.3),
+          new THREE.MeshStandardMaterial({ color: 0xb6bec9, metalness: 0.55, roughness: 0.45 }));
+        ac.position.set(b.x + fx * b.w, b.h + 0.95, b.z + (fx > 0 ? 1.6 : -1.6));
+        ac.castShadow = true;
+        scene.add(ac);
+      });
+      const frontZ = b.z + (b.z > 0 ? -b.d / 2 : b.d / 2);
+      const dirZ = b.z > 0 ? -1 : 1;
+      const storefront = new THREE.Mesh(
+        new THREE.PlaneGeometry(b.w * 0.82, 3.1),
+        new THREE.MeshPhysicalMaterial({ color: 0x9fd4ef, metalness: 0.1, roughness: 0.05,
+          transparent: true, opacity: 0.55, envMapIntensity: 1.6 }));
+      storefront.position.set(b.x, 1.65, frontZ + dirZ * 0.06);
+      if (dirZ < 0) storefront.rotation.y = Math.PI;
+      scene.add(storefront);
+      const awning = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w * 0.86, 0.1, 1.7),
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(b.sc), roughness: 0.75 }));
+      awning.position.set(b.x, 3.45, frontZ + dirZ * 0.85);
+      awning.rotation.x = dirZ * 0.32;
+      awning.castShadow = true;
+      scene.add(awning);
+
       // Glowing shop sign
       const sign = new THREE.Mesh(
         new THREE.BoxGeometry(b.w * 0.72, 2.0, 0.35),
@@ -287,6 +407,22 @@ window.World = (function () {
       b.position.set(x, h / 2, z);
       scene.add(b);
       if (window.Collisions) window.Collisions.addBox("sky_" + idx, x, z, w, d, 0, h, "world");
+
+      // Setback crown + water tank + antenna for a real skyline silhouette
+      const crown = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.66, 2.6, d * 0.66), mat);
+      crown.position.set(x, h + 1.3, z);
+      scene.add(crown);
+      const tank = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.15, 1.9, 12),
+        new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 }));
+      tank.position.set(x + w * 0.26, h + 0.95, z - d * 0.24);
+      scene.add(tank);
+      const antenna = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.09, 5.5, 6),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.35 }));
+      antenna.position.set(x - w * 0.2, h + 4.6, z + d * 0.18);
+      scene.add(antenna);
 
       // Rooftop beacon light
       const beacon = new THREE.Mesh(
@@ -576,8 +712,11 @@ window.World = (function () {
     const sunAngle = (t - 0.25) * Math.PI * 2;
     const sunElev = Math.sin(sunAngle);
 
-    sunLight.position.set(Math.cos(sunAngle) * 70, Math.max(12, sunElev * 75), 32);
-    sunMesh.position.copy(sunLight.position).multiplyScalar(1.8);
+    const sunDirX = Math.cos(sunAngle) * 70;
+    const sunDirY = Math.max(16, sunElev * 75);
+    sunLight.position.set(playerPos.x + sunDirX, sunDirY, playerPos.z + 32);
+    sunLight.target.position.set(playerPos.x, 0, playerPos.z);
+    sunMesh.position.set(sunDirX * 1.9, Math.max(14, sunElev * 130), 60);
     sunMesh.visible = sunElev > -0.15;
 
     moonMesh.position.set(-Math.cos(sunAngle) * 115, Math.max(18, -sunElev * 110), -45);
@@ -716,9 +855,22 @@ window.World = (function () {
     if (playerVehicles[1]) playerVehicles[1].unlocked = !!state.ownsCar;
   }
 
+  function setShadowQuality(q) {
+    if (!sunLight) return;
+    const size = q === "high" ? 2048 : q === "low" ? 512 : 1024;
+    if (sunLight.shadow.mapSize.x !== size) {
+      sunLight.shadow.mapSize.set(size, size);
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+    }
+  }
+
   return {
     init,
     update,
+    setShadowQuality,
     updateSolarVisual,
     getVehicles: () => playerVehicles,
     getChests: () => chests,

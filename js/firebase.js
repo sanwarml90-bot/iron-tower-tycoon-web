@@ -174,6 +174,7 @@ window.FirebaseServer = (function () {
 
   return {
     PROJECT_ID,
+    API_KEY,
     PROJECT_NUMBER,
     APP_ID,
     VERSION_CODE,
