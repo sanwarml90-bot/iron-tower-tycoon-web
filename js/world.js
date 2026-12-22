@@ -146,6 +146,39 @@ window.World = (function () {
       });
     }
 
+    // White edge lines along both sides of every road
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb });
+    [22, -22, 58, -58].forEach((c) => {
+      [-4.6, 4.6].forEach((off) => {
+        const hLine = new THREE.Mesh(new THREE.PlaneGeometry(172, 0.22), edgeMat);
+        hLine.rotation.x = -Math.PI / 2;
+        hLine.position.set(0, 0.025, c + off);
+        scene.add(hLine);
+        const vLine = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 172), edgeMat);
+        vLine.rotation.x = -Math.PI / 2;
+        vLine.position.set(c + off, 0.025, 0);
+        scene.add(vLine);
+      });
+    });
+
+    // Zebra crossings where the ring road meets the plaza entries
+    const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    [[0, 22, 0], [0, -22, 0], [22, 0, 1], [-22, 0, 1]].forEach(([cx, cz, vertical]) => {
+      for (let sIdx = -3; sIdx <= 3; sIdx++) {
+        const stripe = new THREE.Mesh(
+          vertical ? new THREE.PlaneGeometry(3.4, 0.85) : new THREE.PlaneGeometry(0.85, 3.4),
+          zebraMat
+        );
+        stripe.rotation.x = -Math.PI / 2;
+        stripe.position.set(
+          vertical ? cx : cx + sIdx * 1.35,
+          0.035,
+          vertical ? cz + sIdx * 1.35 : cz
+        );
+        scene.add(stripe);
+      }
+    });
+
     // Iron Tower sidewalk / manicured plot plaza
     const plaza = new THREE.Mesh(
       new THREE.BoxGeometry(34, 0.2, 34),
@@ -164,16 +197,31 @@ window.World = (function () {
       [28, 46], [-28, 46], [46, 0], [-46, 0],
     ];
     bulbCoords.forEach(([x, z]) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.2, 8), poleMat);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 6.2, 8), poleMat);
       pole.position.set(x, 3.1, z);
       scene.add(pole);
+      // Curved arm reaching over the road (toward city centre) + lamp head
+      const toward = Math.atan2(-x, -z);
+      const armX = x + Math.sin(toward) * 1.5;
+      const armZ = z + Math.cos(toward) * 1.5;
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.7, 6), poleMat);
+      arm.position.set((x + armX) / 2, 6.35, (z + armZ) / 2);
+      arm.rotation.z = Math.PI / 2;
+      arm.rotation.y = -toward;
+      scene.add(arm);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.95), poleMat);
+      head.position.set(armX, 6.42, armZ);
+      head.rotation.y = toward;
+      scene.add(head);
       const bulbMat = new THREE.MeshStandardMaterial({
         color: 0xfff7d6,
         emissive: 0xffd166,
         emissiveIntensity: 0.2,
       });
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), bulbMat);
-      bulb.position.set(x, 6.3, z);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), bulbMat);
+      bulb.scale.set(1, 0.55, 1.5);
+      bulb.position.set(armX, 6.3, armZ);
+      bulb.rotation.y = toward;
       scene.add(bulb);
       streetGlows.push(bulbMat);
     });
@@ -276,21 +324,42 @@ window.World = (function () {
     water.position.set(-40, 0.5, 0);
     scene.add(water);
 
-    // Trees
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x713f12, roughness: 0.9 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 });
+    // Trees: tapered trunk, branches, layered leafy canopy in varied greens
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b3a1a, roughness: 0.95 });
+    const leafMats = [0x15803d, 0x16a34a, 0x22c55e, 0x166534].map(
+      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, flatShading: true })
+    );
     [
       [-47, -10], [-47, 10], [-33, -10], [-33, 10],
       [-47, 0], [-33, 0], [34, 48], [-34, 48], [48, -32],
     ].forEach(([tx, tz], ti) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 2.6, 8), trunkMat);
-      trunk.position.set(tx, 1.3, tz);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 2.9, 8), trunkMat);
+      trunk.position.set(tx, 1.45, tz);
+      trunk.castShadow = true;
       scene.add(trunk);
       if (window.Collisions) window.Collisions.addCircle("tree_" + ti, tx, tz, 0.55, 0, 4.0, "world");
-      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 0), leafMat);
-      canopy.position.set(tx, 3.6, tz);
-      canopy.castShadow = true;
-      scene.add(canopy);
+      // Two angled branches
+      [-1, 1].forEach((side) => {
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.13, 1.5, 6), trunkMat);
+        br.position.set(tx + side * 0.5, 3.1, tz);
+        br.rotation.z = side * -0.7;
+        scene.add(br);
+      });
+      // Layered canopy blobs (deterministic variation per tree)
+      const blobs = [
+        [0, 4.15, 0, 1.95], [-1.05, 3.55, 0.35, 1.3], [1.05, 3.6, -0.3, 1.35],
+        [0.25, 3.45, 0.95, 1.15], [-0.3, 3.5, -0.95, 1.2], [0, 4.95, 0, 1.25],
+      ];
+      blobs.forEach(([bx, by, bz, br], bi) => {
+        const canopy = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(br, 1),
+          leafMats[(ti + bi) % leafMats.length]
+        );
+        canopy.position.set(tx + bx, by, tz + bz);
+        canopy.rotation.set(ti * 0.7 + bi, bi * 1.3, 0);
+        canopy.castShadow = true;
+        scene.add(canopy);
+      });
     });
   }
 
@@ -417,31 +486,17 @@ window.World = (function () {
   }
 
   function buildTrafficAndCitizens() {
-    const carColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0xa855f7, 0xf1f5f9];
-    for (let i = 0; i < 6; i++) {
-      const c = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9, 0.85, 3.8),
-        new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], metalness: 0.65, roughness: 0.25 })
-      );
-      body.position.y = 0.65;
-      c.add(body);
-      const top = new THREE.Mesh(
-        new THREE.BoxGeometry(1.55, 0.6, 1.9),
-        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.8 })
-      );
-      top.position.set(0, 1.3, -0.2);
-      c.add(top);
-
-      // Headlights & Taillights
-      [-0.6, 0.6].forEach((hx) => {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 0.08), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
-        hl.position.set(hx, 0.68, 1.92);
-        c.add(hl);
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 0.08), new THREE.MeshBasicMaterial({ color: 0xff2244 }));
-        tl.position.set(hx, 0.68, -1.92);
-        c.add(tl);
-      });
+    // Realistic mixed Indian traffic: sedan, auto rickshaw, SUV, hatch, truck, sedan
+    const fleet = [
+      { type: "sedan", color: 0xf1f5f9, speed: 10 },
+      { type: "auto", color: undefined, speed: 7 },
+      { type: "suv", color: 0x1f2937, speed: 9 },
+      { type: "hatch", color: 0xef4444, speed: 10.5 },
+      { type: "truck", color: 0x2563eb, speed: 6.5 },
+      { type: "sedan", color: 0x3b82f6, speed: 11 },
+    ];
+    for (let i = 0; i < fleet.length; i++) {
+      const c = window.Models.createVehicle(fleet[i].type, fleet[i].color);
 
       const lane = i % 2 === 0 ? 22 : -22;
       const dir = i % 2 === 0 ? 1 : -1;
@@ -452,7 +507,7 @@ window.World = (function () {
       scene.add(c);
       const cid = "traffic_" + i;
       if (window.Collisions) window.Collisions.addCircle(cid, c.position.x, c.position.z, 1.8, 0, 2.0, "car");
-      traffic.push({ id: cid, mesh: c, axis, dir, speed: 8 + (i % 3) * 2.5 });
+      traffic.push({ id: cid, mesh: c, axis, dir, speed: fleet[i].speed });
     }
 
     const shirtColors = [0xf43f5e, 0x0ea5e9, 0xf59e0b, 0x22c55e, 0xc084fc, 0xf8fafc, 0x14b8a6, 0xeab308];
@@ -605,6 +660,13 @@ window.World = (function () {
       if (window.Collisions && c.id) {
         window.Collisions.updateCircle(c.id, c.mesh.position.x, c.mesh.position.z, true);
       }
+      // Spin wheels to match road speed
+      const wheels = c.mesh.userData.wheels;
+      if (wheels) {
+        for (let wi = 0; wi < wheels.length; wi++) {
+          wheels[wi].rotation.x += (c.speed * dt) / (wheels[wi].userData.radius || 0.35);
+        }
+      }
     });
 
     // Walking citizens
@@ -621,6 +683,10 @@ window.World = (function () {
       }
       n.mesh.userData.legL.rotation.x = Math.sin(n.phase) * 0.45;
       n.mesh.userData.legR.rotation.x = -Math.sin(n.phase) * 0.45;
+      if (n.mesh.userData.armL) {
+        n.mesh.userData.armL.rotation.x = -Math.sin(n.phase) * 0.4;
+        n.mesh.userData.armR.rotation.x = Math.sin(n.phase) * 0.4;
+      }
     });
 
     // Treasure Chest shimmer & respawn

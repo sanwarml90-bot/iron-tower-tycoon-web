@@ -581,6 +581,12 @@
     if (player.ridingVehicle) {
       player.ridingVehicle.mesh.position.set(player.pos.x, 0, player.pos.z);
       player.ridingVehicle.mesh.rotation.y = player.yaw;
+      // Spin the ridden vehicle's wheels while moving
+      if (mag > 0.08 && player.ridingVehicle.mesh.userData.wheels) {
+        player.ridingVehicle.mesh.userData.wheels.forEach((w) => {
+          w.rotation.x += (moveSpeed * dt) / (w.userData.radius || 0.35);
+        });
+      }
       if (window.Collisions) window.Collisions.updateCircle("veh_" + player.ridingVehicle.id, player.pos.x, player.pos.z, false);
       heroMesh.position.set(player.pos.x, 0.55, player.pos.z);
     } else {
