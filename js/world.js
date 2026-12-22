@@ -29,38 +29,7 @@ window.World = (function () {
     // on top of sun+hemisphere and blows the whole scene out to white.
     // Keep it in window.ENV_TEX; only shiny materials (car paint, glass,
     // chrome, hero armor) opt in via material.envMap.
-    if (renderer && THREE.PMREMGenerator) {
-      try {
-        const envScene = new THREE.Scene();
-        const skyGeo = new THREE.SphereGeometry(50, 16, 12);
-        const skyMat = new THREE.ShaderMaterial({
-          side: THREE.BackSide,
-          vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-          fragmentShader: "varying vec3 vP; void main(){ float h = normalize(vP).y * 0.5 + 0.5;" +
-            " vec3 c = mix(vec3(0.16,0.18,0.2), vec3(0.28,0.48,0.78), smoothstep(0.42,0.85,h));" +
-            " c = mix(vec3(0.1,0.12,0.1), c, smoothstep(0.0,0.42,h)); gl_FragColor = vec4(c,1.0); }",
-        });
-        envScene.add(new THREE.Mesh(skyGeo, skyMat));
-        const sunBall = new THREE.Mesh(
-          new THREE.SphereGeometry(4, 10, 8),
-          new THREE.MeshBasicMaterial({ color: 0xcfd8e3 })
-        );
-        sunBall.position.set(28, 34, 16);
-        envScene.add(sunBall);
-        for (let i = 0; i < 10; i++) {
-          const tower = new THREE.Mesh(
-            new THREE.BoxGeometry(6, 14 + (i % 4) * 6, 6),
-            new THREE.MeshBasicMaterial({ color: i % 2 ? 0x8fa8bf : 0x5b6b7d })
-          );
-          const ang = (i / 10) * Math.PI * 2;
-          tower.position.set(Math.cos(ang) * 34, 8, Math.sin(ang) * 34);
-          envScene.add(tower);
-        }
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        window.ENV_TEX = pmrem.fromScene(envScene, 0.05).texture;
-        pmrem.dispose();
-      } catch (_) { /* reflections optional, game still runs */ }
-    }
+    window.ENV_TEX = null; // PMREM env removed: broken texture blackened/whitened hero+cars
     streetGlows = [];
     citizens = [];
     traffic = [];
@@ -223,15 +192,15 @@ window.World = (function () {
     // Iron Tower sidewalk / manicured plot plaza
     const plaza = new THREE.Mesh(
       new THREE.BoxGeometry(34, 0.2, 34),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.78 })
+      new THREE.MeshStandardMaterial({ color: 0x4e6178, roughness: 0.85 })
     );
     plaza.position.y = -0.02;
     plaza.receiveShadow = true;
     scene.add(plaza);
 
     // Sidewalks + curbs flanking the ring road, plaza planters & benches
-    const walkMat = new THREE.MeshStandardMaterial({ color: 0x9aa5b1, roughness: 0.9 });
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0xd6dbe2, roughness: 0.85 });
+    const walkMat = new THREE.MeshStandardMaterial({ color: 0x77879a, roughness: 0.9 });
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0x9fb0c2, roughness: 0.85 });
     [16.2, 27.8, -16.2, -27.8].forEach((c) => {
       [[0, c, 120, 1.7], [c, 0, 1.7, 120]].forEach(([x, z, w, d]) => {
         const walk = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), walkMat);
@@ -755,8 +724,8 @@ window.World = (function () {
     scene.fog.color.copy(sky);
     scene.fog.density = isStorm ? 0.0082 : isRain ? 0.0068 : 0.0046;
 
-    sunLight.intensity = isStorm ? 0.45 : 0.2 + dayFactor * 0.95;
-    hemiLight.intensity = 0.25 + dayFactor * 0.45;
+    sunLight.intensity = isStorm ? 0.35 : 0.15 + dayFactor * 0.7; // was 1.15 max: top faces blew out white
+    hemiLight.intensity = 0.32 + dayFactor * 0.23;
     starField.material.opacity = isNight && !isRain ? 0.85 : 0.0;
 
     // Streetlights glow at night / rain

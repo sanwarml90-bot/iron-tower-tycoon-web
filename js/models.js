@@ -3,15 +3,20 @@ window.Models = (function () {
   function metalMat(color, metalness, roughness, emissive, emInt) {
     const opts = {
       color: color,
-      metalness: metalness !== undefined ? metalness : 0.78,
-      roughness: roughness !== undefined ? roughness : 0.24,
-      map: window.Textures ? window.Textures.brushedMetal() : null,
+      // Cap metalness: high metalness kills diffuse color in r128 -> hero
+      // turned black/white mirror instead of red/gold. Keep color visible.
+      metalness: Math.min(metalness !== undefined ? metalness : 0.3, 0.35),
+      roughness: Math.max(roughness !== undefined ? roughness : 0.38, 0.34),
       envMap: window.ENV_TEX || null,
-      envMapIntensity: 0.7,
+      envMapIntensity: 0.35,
     };
     if (emissive !== undefined) {
       opts.emissive = emissive;
       opts.emissiveIntensity = emInt !== undefined ? emInt : 0.6;
+    } else {
+      // faint self-tint: armor color stays visible on shadow/back side
+      opts.emissive = color;
+      opts.emissiveIntensity = 0.22;
     }
     return new THREE.MeshStandardMaterial(opts);
   }
@@ -38,8 +43,8 @@ window.Models = (function () {
     const primary = metalMat(s.primary, 0.86, 0.2);
     const secondary = metalMat(s.secondary, 0.9, 0.18);
     const darkJoint = new THREE.MeshStandardMaterial({
-      color: 0x1e2532,
-      metalness: 0.65,
+      color: 0x39445a,
+      metalness: 0.2,
       roughness: 0.42,
     });
     const glow = glowMat(s.glow, 2.4);
@@ -721,23 +726,23 @@ window.Models = (function () {
   function paintMat(color) {
     return vehMat("paint_" + color, () =>
       new THREE.MeshPhysicalMaterial({
-        color: color, metalness: 0.28, roughness: 0.26,
-        clearcoat: 1.0, clearcoatRoughness: 0.08, envMap: window.ENV_TEX || null, envMapIntensity: 0.85,
+        color: color, emissive: color, emissiveIntensity: 0.14, metalness: 0.08, roughness: 0.38,
+        clearcoat: 0.6, clearcoatRoughness: 0.2, envMap: window.ENV_TEX || null, envMapIntensity: 0.35,
       })
     );
   }
   function glassMat() {
     return vehMat("glass", () =>
       new THREE.MeshPhysicalMaterial({
-        color: 0x101c26, metalness: 0.15, roughness: 0.04,
-        clearcoat: 1.0, clearcoatRoughness: 0.03, envMap: window.ENV_TEX || null, envMapIntensity: 1.0,
+        color: 0x1d3a52, metalness: 0.05, roughness: 0.18,
+        clearcoat: 0.5, clearcoatRoughness: 0.15, envMap: window.ENV_TEX || null, envMapIntensity: 0.45,
         transparent: true, opacity: 0.94,
       })
     );
   }
   function chromeMat() {
     return vehMat("chrome", () =>
-      new THREE.MeshStandardMaterial({ color: 0xd7dde6, metalness: 0.98, roughness: 0.1, envMap: window.ENV_TEX || null, envMapIntensity: 1.0 })
+      new THREE.MeshStandardMaterial({ color: 0xaeb9c6, metalness: 0.55, roughness: 0.32, envMap: window.ENV_TEX || null, envMapIntensity: 0.45 })
     );
   }
   function plasticMat() {

@@ -57,7 +57,7 @@ window.Textures = (function () {
       const k = "marble_" + (accentHex || "def");
       if (cache[k]) return cache[k];
       const t = makeCanvas(128, 128, (ctx, w, h) => {
-        ctx.fillStyle = "#eef2f6";
+        ctx.fillStyle = "#93a9bf";
         ctx.fillRect(0, 0, w, h);
         ctx.strokeStyle = "#cbd5e1";
         ctx.lineWidth = 2;

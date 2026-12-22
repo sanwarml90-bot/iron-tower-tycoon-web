@@ -233,12 +233,12 @@ window.GAME_DATA = {
   ],
 
   FLOOR_THEMES: [
-    { en: "Command Lobby", hi: "कमांड लॉबी", accent: 0x38bdf8, incomeMult: 1.0, costMult: 1.0, wallColor: 0xdbe4f0 },
-    { en: "Tech Lab & Lounge", hi: "टेक लैब", accent: 0x22d3ee, incomeMult: 1.85, costMult: 3.6, wallColor: 0xcbd5e1 },
-    { en: "Suit Display Hall", hi: "सूट डिस्प्ले रूम", accent: 0xf59e0b, incomeMult: 3.4, costMult: 9.8, wallColor: 0xe2e8f0 },
-    { en: "Trophy & Media Deck", hi: "ट्रॉफी रूम", accent: 0xa855f7, incomeMult: 6.2, costMult: 25.0, wallColor: 0xf1f5f9 },
+    { en: "Command Lobby", hi: "कमांड लॉबी", accent: 0x38bdf8, incomeMult: 1.0, costMult: 1.0, wallColor: 0x7f9fc4 },
+    { en: "Tech Lab & Lounge", hi: "टेक लैब", accent: 0x22d3ee, incomeMult: 1.85, costMult: 3.6, wallColor: 0x5f9e97 },
+    { en: "Suit Display Hall", hi: "सूट डिस्प्ले रूम", accent: 0xf59e0b, incomeMult: 3.4, costMult: 9.8, wallColor: 0xc7a15e },
+    { en: "Trophy & Media Deck", hi: "ट्रॉफी रूम", accent: 0xa855f7, incomeMult: 6.2, costMult: 25.0, wallColor: 0x8f7cc0 },
     { en: "Sky Reactor Core", hi: "स्काई रिएक्टर", accent: 0xf43f5e, incomeMult: 11.0, costMult: 62.0, wallColor: 0x1e293b },
-    { en: "Infinity Penthouse", hi: "इन्फिनिटी पेंटहाउस", accent: 0xfde047, incomeMult: 19.5, costMult: 145.0, wallColor: 0xfef3c7 },
+    { en: "Infinity Penthouse", hi: "इन्फिनिटी पेंटहाउस", accent: 0xfde047, incomeMult: 19.5, costMult: 145.0, wallColor: 0xd9b878 },
   ],
 
   BUILD_FLOOR_PIECES: function (floorIdx) {

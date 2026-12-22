@@ -210,11 +210,11 @@ window.Tower = (function () {
     const wallMat = new THREE.MeshStandardMaterial({ color: theme.wallColor, roughness: 0.55, metalness: 0.15 });
     const trimMat = window.Models.metalMat(theme.accent, 0.78, 0.24);
     const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x7dd3fc,
+      color: 0x2e7fb8,
       transparent: true,
-      opacity: 0.34,
-      metalness: 0.85,
-      roughness: 0.08,
+      opacity: 0.45,
+      metalness: 0.05,
+      roughness: 0.2,
       side: THREE.DoubleSide,
     });
 
@@ -224,7 +224,7 @@ window.Tower = (function () {
       case "floor": {
         const slab = new THREE.Mesh(
           new THREE.BoxGeometry(W, 0.36, D),
-          new THREE.MeshStandardMaterial({ map: window.Textures.marble("#" + theme.accent.toString(16).padStart(6, "0")), roughness: 0.35 })
+          new THREE.MeshStandardMaterial({ color: 0x7e97b2, map: window.Textures.marble("#" + theme.accent.toString(16).padStart(6, "0")), roughness: 0.6 })
         );
         slab.position.y = 0.0;
         slab.receiveShadow = true;
@@ -298,8 +298,8 @@ window.Tower = (function () {
           color: 0x1e293b,
           emissive: theme.accent,
           emissiveIntensity: 0.22,
-          metalness: 0.85,
-          roughness: 0.2,
+          metalness: 0.25,
+          roughness: 0.4,
           transparent: true,
           opacity: 0.88,
         });
@@ -681,7 +681,7 @@ window.Tower = (function () {
     const lockDef = window.GAME_DATA.LOCK_LEVELS[(state.lockLevel || 1) - 1] || window.GAME_DATA.LOCK_LEVELS[0];
     if (doorShieldMesh) {
       doorShieldMesh.material.color.setHex(locked ? 0x22c55e : 0xef4444);
-      doorShieldMesh.material.opacity = locked ? 0.26 + Math.sin(now * 4) * 0.06 : 0.16 + Math.sin(now * 8) * 0.12;
+      doorShieldMesh.material.opacity = locked ? 0.14 + Math.sin(now * 4) * 0.03 : 0.08 + Math.sin(now * 8) * 0.05;
     }
     if (laserGridMesh) {
       laserGridMesh.visible = locked && !!lockDef.laser;
