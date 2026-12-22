@@ -889,7 +889,7 @@ window.Multiplayer = (function () {
     scene = scn;
     player = playerRef;
     onRespawn = respawnCb;
-    buildDistrict();
+    try { buildDistrict(); } catch (e) { console.error("MP district", e); }
     updatePill();
     window.addEventListener("beforeunload", () => {
       if (!joined) return;

@@ -77,7 +77,14 @@
 
   // Three.js Renderer
   const canvas = document.getElementById("gameCanvas");
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  } catch (e) {
+    const st = document.getElementById("loadStatusTxt");
+    if (st) st.textContent = "WebGL nahi chal raha. Browser update karke page reload karo.";
+    return;
+  }
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -110,11 +117,10 @@
   });
 
   // Build World, Tower, Combat
-  window.World.init(scene, renderer);
+  try { window.World.init(scene, renderer); } catch (e) { console.error("World init", e); }
   applyGraphics();
-  window.Tower.init(scene);
-  window.Tower.rebuildFromState(state);
-  window.Combat.init(scene);
+  try { window.Tower.init(scene); window.Tower.rebuildFromState(state); } catch (e) { console.error("Tower init", e); }
+  try { window.Combat.init(scene); } catch (e) { console.error("Combat init", e); }
 
   // Player state & 3D Iron Man Hero mesh
   const suitDef = () => window.GAME_DATA.SUITS.find((s) => s.id === state.equippedSuit) || window.GAME_DATA.SUITS[0];
@@ -147,12 +153,12 @@
 
   // Multiplayer (optional layer; single-player works without it)
   if (window.Multiplayer) {
-    window.Multiplayer.init(scene, player, () => {
+    try { window.Multiplayer.init(scene, player, () => {
       teleportSafe("tower");
       player.hp = player.maxHp;
       player.energy = player.maxEnergy;
       player.dead = false;
-    });
+    }); } catch (e) { console.error("Multiplayer init", e); window.Multiplayer = null; }
   }
 
   function swapSuitMesh(sDef) {
@@ -290,6 +296,7 @@
       if (status) status.textContent = msg;
     };
 
+    try {
     step(22, "Loading 3D Iron Tower & City...");
     await new Promise((r) => setTimeout(r, 280));
     step(55, "Connecting to Firebase Server...");
@@ -319,6 +326,12 @@
       const cfg = window.FirebaseServer.getConfig();
       window.UI.showBroadcastPopup(cfg.broadcast_message);
     }
+    } catch (e) {
+      console.error("Boot", e);
+      if (loadScr) loadScr.classList.add("hidden");
+      if (titleScr) titleScr.classList.remove("hidden");
+    }
+    window.__GAME_BOOTED = true;
   }
   runBootSequence();
 
@@ -376,12 +389,12 @@
     window.UI.toast(`⭐ PRESTIGE ${keepPrestige}! Permanent +${keepPrestige * 35}% Cash!`, "#fde047");
   });
   document.getElementById("btnSettings").onclick = () => window.UI.openSettings(state, applyGraphics, teleportSafe);
-  document.getElementById("btnMulti").onclick = () => {
-    if (window.Multiplayer) window.Multiplayer.openJoinModal();
-  };
-  document.getElementById("hudMpPill").onclick = () => {
-    if (window.Multiplayer) window.Multiplayer.openJoinModal();
-  };
+  ["btnMulti", "hudMpPill"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.onclick = () => {
+      try { if (window.Multiplayer) window.Multiplayer.openJoinModal(); } catch (e) { console.error(e); }
+    };
+  });
   document.getElementById("hudLockPill").onclick = () => {
     if (window.Tower.isNearDoor(player.pos)) {
       const ld = window.GAME_DATA.LOCK_LEVELS[(state.lockLevel || 1) - 1];
@@ -429,7 +442,7 @@
   document.getElementById("btnPunch").onclick = () => {
     if (player.dead || window.GAME_PAUSED) return;
     window.Combat.doPunch(player, state);
-    if (window.Multiplayer) window.Multiplayer.tryAttack(24 + (state.level || 1) * 4, 3.6);
+    try { if (window.Multiplayer) window.Multiplayer.tryAttack(24 + (state.level || 1) * 4, 3.6); } catch (e) { console.error(e); }
   };
   document.getElementById("btnJump").onclick = () => {
     if (player.dead || player.flying || window.GAME_PAUSED) return;
@@ -546,7 +559,7 @@
     if (keys["Space"]) { if (!player.flying && player.vy === 0) player.vy = 13.5; }
     if (keys["KeyF"]) {
       window.Combat.doPunch(player, state);
-      if (window.Multiplayer) window.Multiplayer.tryAttack(24 + (state.level || 1) * 4, 3.6);
+      try { if (window.Multiplayer) window.Multiplayer.tryAttack(24 + (state.level || 1) * 4, 3.6); } catch (e) { console.error(e); }
       keys["KeyF"] = false;
     }
 
@@ -690,7 +703,7 @@
       }
     );
     window.Combat.update(dt, player, state, handlePlayerDefeated);
-    if (window.Multiplayer) window.Multiplayer.update(dt);
+    try { if (window.Multiplayer) window.Multiplayer.update(dt); } catch (e) { console.error("Multiplayer update", e); window.Multiplayer = null; }
 
     // Tutorial checks
     if (state.tutorialStep === 0 && state.totalEarned > 10) state.tutorialStep = 1;
@@ -828,7 +841,7 @@
       window.Combat.castPower(pid, player, state, toggleFly);
       const pDef = window.GAME_DATA.POWERS.find((p) => p.id === pid);
       if (pDef && pDef.dmg > 0 && window.Multiplayer) {
-        window.Multiplayer.tryAttack(pDef.dmg * 0.7, 15);
+        try { window.Multiplayer.tryAttack(pDef.dmg * 0.7, 15); } catch (e) { console.error(e); }
       }
     });
     renderer.render(scene, camera);
