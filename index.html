@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Iron Tower Tycoon</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- OFFLINE INTERNET BLOCKER -->
+  <div id="offlineScreen" class="hidden">
+    <div class="icon">📡</div>
+    <h1 id="offTitle">Internet chahiye / Internet required</h1>
+    <p id="offSub">Please turn on Mobile Data or Wi-Fi to continue playing.</p>
+    <button class="btn-primary" id="btnRetryNet">RETRY</button>
+  </div>
+
+  <!-- FORCE UPDATE BLOCKER (Server-controlled via Firebase) -->
+  <div id="forceUpdateScreen" class="hidden">
+    <div class="icon">⬆️</div>
+    <h1 style="color:#fde047;margin:10px 0 6px">UPDATE REQUIRED</h1>
+    <p id="updateMsgText" style="color:#cbd5e1;max-width:420px;margin:4px 0 18px">Please update Iron Tower Tycoon to continue playing.</p>
+    <button class="btn-primary" id="btnDoUpdate">UPDATE NOW</button>
+  </div>
+
+  <!-- BROADCAST ANNOUNCEMENT POPUP (Auto-closes after 5s or manual Close) -->
+  <div id="broadcastScreen" class="modal-backdrop hidden" style="z-index:8500">
+    <div class="modal-card" style="max-width:440px;text-align:center">
+      <div class="modal-head">
+        <h2>📢 ANNOUNCEMENT</h2>
+        <button class="btn-secondary" id="btnCloseBroadcast">Close (5s)</button>
+      </div>
+      <div class="modal-body">
+        <p id="broadcastMsgText" style="font-size:15px;color:#f8fafc;line-height:1.5;margin:12px 0"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANIMATED LOADING SCREEN -->
+  <div id="loadingScreen">
+    <div class="arc-spinner"></div>
+    <h2 class="load-title">IRON TOWER TYCOON</h2>
+    <div class="load-bar-wrap"><div class="load-bar-fill" id="loadBarFill"></div></div>
+    <div class="load-status" id="loadStatusTxt">Initializing Stark Systems...</div>
+  </div>
+
+  <!-- PREMIUM START SCREEN -->
+  <div id="titleScreen" class="hidden">
+    <div class="title-badge">⚡ 3D ACTION • TOWER TYCOON ⚡</div>
+    <h1 id="titleHeading">IRON TOWER TYCOON</h1>
+    <div class="sub" id="titleSub">Build • Fight • Protect • Rule the City</div>
+    <div class="lang-toggle">
+      <button id="langEnBtn" class="active">English</button>
+      <button id="langHiBtn">हिंदी (Hindi)</button>
+    </div>
+    <button class="btn-primary start-pulse" id="btnPlayGame">START GAME</button>
+    <div class="start-hint">Drag screen to rotate camera • Zoom inside Settings</div>
+  </div>
+
+  <!-- ACTIVE HUD -->
+  <div id="hud" class="hidden">
+    <div class="top-bar">
+      <div class="stat-cluster">
+        <div class="pill money">💰 <span id="hudMoney">$150</span> <small id="hudIps" style="color:#86efac"></small></div>
+        <div class="pill crystal">💎 <span id="hudCrystals">1</span></div>
+        <div class="pill" id="hudLevelPill">⭐ Lv <span id="hudLevel">1</span></div>
+        <div class="pill" id="hudElecPill">⚡ <span id="hudElec">35/0W</span></div>
+        <div class="pill lock-ok interactive" id="hudLockPill">🔒 <span id="hudLock">40s</span></div>
+        <div class="pill boss interactive" id="hudBossPill">👹 <span id="hudBoss">180s</span></div>
+      </div>
+
+      <div class="right-top">
+        <canvas id="miniMap" width="120" height="120"></canvas>
+        <div class="mini-utils">
+          <button class="icon-btn" id="btnPhoto" title="Photo Mode">📸</button>
+          <button class="icon-btn" id="btnSettings" title="Settings">⚙️</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vitals -->
+    <div class="vitals">
+      <div class="bar-wrap"><div class="bar-fill bar-hp" id="hpFill" style="width:100%"></div><div class="bar-txt" id="hpTxt">HP 120/120</div></div>
+      <div class="bar-wrap"><div class="bar-fill bar-en" id="enFill" style="width:100%"></div><div class="bar-txt" id="enTxt">EN 100/100</div></div>
+      <div class="bar-wrap" style="height:7px"><div class="bar-fill bar-xp" id="xpFill" style="width:0%"></div></div>
+    </div>
+
+    <!-- Left Quick Menu Buttons -->
+    <div class="menu-strip">
+      <button class="menu-btn" id="btnShop">🛒 <span data-i18n="shop">SHOP</span></button>
+      <button class="menu-btn" id="btnMissions">📜 <span data-i18n="missions">MISSIONS</span></button>
+      <button class="menu-btn" id="btnDaily">🎁 <span data-i18n="daily">DAILY</span></button>
+      <button class="menu-btn" id="btnSpin">🎡 <span data-i18n="spin">SPIN</span></button>
+      <button class="menu-btn" id="btnBadges">🏆 <span data-i18n="achievements">BADGES</span></button>
+      <button class="menu-btn" id="btnPrestige">⭐ <span data-i18n="prestige">PRESTIGE</span></button>
+    </div>
+
+    <!-- Tutorial, Event & Paused Banners -->
+    <div id="tutorialBanner" class="hidden"></div>
+    <div id="eventBanner" class="hidden"></div>
+    <div id="pausedBadge" class="hidden">⏸ PAUSED</div>
+
+    <!-- Dynamic Toast Alerts -->
+    <div id="toastBox"></div>
+
+    <!-- Contextual Action Button -->
+    <button id="contextPrompt" class="hidden">ACTION</button>
+
+    <!-- Bottom Center Quick Rewarded Ad Boosts -->
+    <div class="ad-boost-row interactive">
+      <button id="btnAdDouble">▶ 2X</button>
+      <button id="btnAdTurbo">▶ TURBO</button>
+      <button id="btnAdHeal">▶ HP</button>
+      <button id="btnAdEnergy">▶ EN</button>
+    </div>
+
+    <!-- Left Analog Joystick (scaled & faded cleanly via CSS vars) -->
+    <div id="joystickZone" class="ctrl-scalable"><div id="joystickKnob"></div></div>
+
+    <!-- Right Action Controls (ergonomic layout, ZERO overlap!) -->
+    <div class="action-pad ctrl-scalable">
+      <div id="powerStrip"></div>
+      <div class="action-cluster">
+        <div class="fly-vert-pair">
+          <button class="act-btn act-small hidden" id="btnFlyUp">▲</button>
+          <button class="act-btn act-small hidden" id="btnFlyDown">▼</button>
+        </div>
+        <div class="action-right-grid">
+          <button class="act-btn act-jump" id="btnJump"><span class="ic">⬆️</span><span data-i18n="jump">JUMP</span></button>
+          <button class="act-btn act-fly" id="btnFly"><span class="ic">🚀</span><span id="btnFlyTxt">FLY</span></button>
+          <button class="act-btn act-punch" id="btnPunch"><span class="ic">👊</span><span data-i18n="punch">PUNCH</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHOTO MODE BAR -->
+  <div id="photoBar" class="hidden">
+    <span style="font-size:11px;color:#cbd5e1" data-i18n="photoHint">Drag to orbit</span>
+    <button class="btn-ad" id="btnSnapPhoto">📸 SNAP</button>
+    <button class="btn-secondary" id="btnExitPhoto">DONE</button>
+  </div>
+
+  <!-- SAFE BOTTOM BANNER AD SLOT -->
+  <div id="bannerAd">
+    <span class="ad-tag">AD</span>
+    <span id="bannerTxt">Sponsored Ad • Iron Tower Tycoon</span>
+  </div>
+
+  <!-- REUSABLE MODAL CONTAINER -->
+  <div id="modalRoot" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modalTitle">Menu</h2>
+        <button class="btn-secondary" id="modalClose">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Local Libraries & Game Modules -->
+  <script src="lib/three.min.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/bridge.js"></script>
+  <script src="js/firebase.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/collisions.js"></script>
+  <script src="js/models.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/tower.js"></script>
+  <script src="js/combat.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
