@@ -24,7 +24,11 @@ window.World = (function () {
   function init(scn, renderer) {
     scene = scn;
     // Image-based reflections: tiny gradient sky/city env scene -> PMREM.
-    // This is what makes car paint, glass and hero armor actually shine.
+    // IMPORTANT (three r128): do NOT assign to scene.environment — that adds
+    // env diffuse light to EVERY standard material (ground/buildings/hero)
+    // on top of sun+hemisphere and blows the whole scene out to white.
+    // Keep it in window.ENV_TEX; only shiny materials (car paint, glass,
+    // chrome, hero armor) opt in via material.envMap.
     if (renderer && THREE.PMREMGenerator) {
       try {
         const envScene = new THREE.Scene();
@@ -33,13 +37,13 @@ window.World = (function () {
           side: THREE.BackSide,
           vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
           fragmentShader: "varying vec3 vP; void main(){ float h = normalize(vP).y * 0.5 + 0.5;" +
-            " vec3 c = mix(vec3(0.16,0.18,0.2), vec3(0.45,0.68,0.95), smoothstep(0.42,0.85,h));" +
+            " vec3 c = mix(vec3(0.16,0.18,0.2), vec3(0.28,0.48,0.78), smoothstep(0.42,0.85,h));" +
             " c = mix(vec3(0.1,0.12,0.1), c, smoothstep(0.0,0.42,h)); gl_FragColor = vec4(c,1.0); }",
         });
         envScene.add(new THREE.Mesh(skyGeo, skyMat));
         const sunBall = new THREE.Mesh(
           new THREE.SphereGeometry(4, 10, 8),
-          new THREE.MeshBasicMaterial({ color: 0xffffff })
+          new THREE.MeshBasicMaterial({ color: 0xcfd8e3 })
         );
         sunBall.position.set(28, 34, 16);
         envScene.add(sunBall);
@@ -53,7 +57,7 @@ window.World = (function () {
           envScene.add(tower);
         }
         const pmrem = new THREE.PMREMGenerator(renderer);
-        scene.environment = pmrem.fromScene(envScene, 0.05).texture;
+        window.ENV_TEX = pmrem.fromScene(envScene, 0.05).texture;
         pmrem.dispose();
       } catch (_) { /* reflections optional, game still runs */ }
     }
@@ -69,10 +73,10 @@ window.World = (function () {
     scene.fog = new THREE.FogExp2(0x7cc4fa, 0.0052);
 
     // Lights
-    hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b4d3e, 0.85);
+    hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b4d3e, 0.65);
     scene.add(hemiLight);
 
-    sunLight = new THREE.DirectionalLight(0xfff6dc, 1.35);
+    sunLight = new THREE.DirectionalLight(0xfff6dc, 1.1);
     sunLight.position.set(48, 72, 34);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
@@ -354,7 +358,7 @@ window.World = (function () {
       const storefront = new THREE.Mesh(
         new THREE.PlaneGeometry(b.w * 0.82, 3.1),
         new THREE.MeshPhysicalMaterial({ color: 0x9fd4ef, metalness: 0.1, roughness: 0.05,
-          transparent: true, opacity: 0.55, envMapIntensity: 1.6 }));
+          transparent: true, opacity: 0.55, envMap: window.ENV_TEX || null, envMapIntensity: 0.9 }));
       storefront.position.set(b.x, 1.65, frontZ + dirZ * 0.06);
       if (dirZ < 0) storefront.rotation.y = Math.PI;
       scene.add(storefront);
@@ -751,8 +755,8 @@ window.World = (function () {
     scene.fog.color.copy(sky);
     scene.fog.density = isStorm ? 0.0082 : isRain ? 0.0068 : 0.0046;
 
-    sunLight.intensity = isStorm ? 0.55 : 0.25 + dayFactor * 1.15;
-    hemiLight.intensity = 0.28 + dayFactor * 0.62;
+    sunLight.intensity = isStorm ? 0.45 : 0.2 + dayFactor * 0.95;
+    hemiLight.intensity = 0.25 + dayFactor * 0.45;
     starField.material.opacity = isNight && !isRain ? 0.85 : 0.0;
 
     // Streetlights glow at night / rain

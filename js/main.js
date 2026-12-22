@@ -88,7 +88,7 @@
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.0;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 290);
@@ -813,7 +813,7 @@
     window.UI.setContextPrompt(promptLabel, promptCb);
 
     // Orbit camera follow (zoom EXCLUSIVELY from Settings slider!)
-    const dist = clampZoom(state.settings.cameraZoom + (player.flying ? 3.0 : 0));
+    const dist = clampZoom(state.settings.cameraZoom + (player.flying ? 3.0 : 0)) * (camera.aspect < 1 ? 0.82 : 1); // portrait: closer so hero is clearly visible
     const horiz = Math.cos(camPitch) * dist;
     const vert = Math.sin(camPitch) * dist + 1.8;
     const desiredCam = new THREE.Vector3(

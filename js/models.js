@@ -6,6 +6,8 @@ window.Models = (function () {
       metalness: metalness !== undefined ? metalness : 0.78,
       roughness: roughness !== undefined ? roughness : 0.24,
       map: window.Textures ? window.Textures.brushedMetal() : null,
+      envMap: window.ENV_TEX || null,
+      envMapIntensity: 0.7,
     };
     if (emissive !== undefined) {
       opts.emissive = emissive;
@@ -720,7 +722,7 @@ window.Models = (function () {
     return vehMat("paint_" + color, () =>
       new THREE.MeshPhysicalMaterial({
         color: color, metalness: 0.28, roughness: 0.26,
-        clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 1.15,
+        clearcoat: 1.0, clearcoatRoughness: 0.08, envMap: window.ENV_TEX || null, envMapIntensity: 0.85,
       })
     );
   }
@@ -728,14 +730,14 @@ window.Models = (function () {
     return vehMat("glass", () =>
       new THREE.MeshPhysicalMaterial({
         color: 0x101c26, metalness: 0.15, roughness: 0.04,
-        clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.7,
+        clearcoat: 1.0, clearcoatRoughness: 0.03, envMap: window.ENV_TEX || null, envMapIntensity: 1.0,
         transparent: true, opacity: 0.94,
       })
     );
   }
   function chromeMat() {
     return vehMat("chrome", () =>
-      new THREE.MeshStandardMaterial({ color: 0xd7dde6, metalness: 0.98, roughness: 0.1, envMapIntensity: 1.5 })
+      new THREE.MeshStandardMaterial({ color: 0xd7dde6, metalness: 0.98, roughness: 0.1, envMap: window.ENV_TEX || null, envMapIntensity: 1.0 })
     );
   }
   function plasticMat() {
