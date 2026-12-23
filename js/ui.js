@@ -178,7 +178,7 @@ window.UI = (function () {
     ctx.fillStyle = "rgba(8, 15, 32, 0.9)";
     ctx.fillRect(0, 0, W, H);
 
-    const scale = W / 140;
+    const scale = W / 224; // pura sheher + player plots (z +-94) map me aaye
     const toX = (wx) => W / 2 + wx * scale;
     const toY = (wz) => H / 2 + wz * scale;
 
@@ -238,6 +238,37 @@ window.UI = (function () {
       ctx.arc(toX(thief.mesh.position.x), toY(thief.mesh.position.z), 4.8, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Online players (magenta dot + white ring + naam ka pehla akshar)
+    try {
+      const online = (window.Multiplayer && window.Multiplayer.getOnlinePlayers)
+        ? window.Multiplayer.getOnlinePlayers() : [];
+      online.forEach((d) => {
+        const mx = Math.max(7, Math.min(W - 7, toX(d.x || 0)));
+        const my = Math.max(7, Math.min(H - 7, toY(d.z || 0)));
+        ctx.fillStyle = "#e879f9";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mx, my, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 8px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(d.name || "?").trim().charAt(0).toUpperCase() || "?", mx, my + 0.5);
+      });
+      if (online.length) {
+        ctx.fillStyle = "rgba(8,15,32,0.85)";
+        ctx.fillRect(2, H - 15, 74, 13);
+        ctx.fillStyle = "#e879f9";
+        ctx.font = "bold 9px Arial";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("● " + online.length + " player online", 5, H - 8);
+      }
+    } catch (_) {}
 
     // Player arrow
     const px = toX(player.pos.x);

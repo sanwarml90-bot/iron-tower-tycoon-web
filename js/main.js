@@ -358,6 +358,32 @@
     }
   };
 
+  // Account + cloud save (guest play bina account ke bhi chalta hai)
+  function applyCloudState(cloud) {
+    if (!cloud || typeof cloud !== "object") return;
+    const merged = Object.assign(defaultState(), cloud);
+    merged.settings = Object.assign(defaultState().settings, cloud.settings || {});
+    Object.keys(state).forEach((k) => { delete state[k]; });
+    Object.assign(state, merged);
+    window.GAME_STATE = state;
+    try { window.Tower.rebuildFromState(state); } catch (e) { console.error("Cloud tower", e); }
+    try { swapSuitMesh(suitDef()); } catch (e) { console.error("Cloud suit", e); }
+    applyGraphics();
+    window.UI.applyLanguage();
+    window.UI.applyControlPrefs(state);
+    window.Bridge.saveGame(state);
+  }
+  if (window.Account) {
+    try { window.Account.init({ applyState: applyCloudState }); }
+    catch (e) { console.error("Account init", e); }
+  }
+  ["btnAccount", "btnAccountTitle"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.onclick = () => {
+      try { if (window.Account) window.Account.openAccountModal(); } catch (e) { console.error(e); }
+    };
+  });
+
   // HUD Button Wiring
   const shopCallbacks = { onSuitChange: swapSuitMesh };
   document.getElementById("btnShop").onclick = () => window.UI.openShop("suits", state, shopCallbacks);

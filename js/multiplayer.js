@@ -38,6 +38,10 @@ window.Multiplayer = (function () {
   let lastPublishKey = "";
   let lastStateKey = "";
   const remotes = new Map(); // id -> remote record
+  let watchList = []; // online players seen before joining (for list/minimap)
+  let watchTimer = null;
+  let ownLabel = null;
+  let ownLabelName = "";
   let selfTower = null;
   let selfTowerKey = "";
 
@@ -117,7 +121,8 @@ window.Multiplayer = (function () {
     const pill = $("hudMpPill");
     if (!pill) return;
     const txt = $("hudMp");
-    if (txt) txt.textContent = joined ? String(remotes.size + 1) + " online" : "JOIN";
+    if (txt) txt.textContent = joined ? String(remotes.size + 1) + " online"
+      : (watchList.length ? watchList.length + " online" : "JOIN");
     pill.classList.toggle("mp-on", joined);
   }
 
@@ -207,12 +212,12 @@ window.Multiplayer = (function () {
   // ---------- Name / HP label sprite ----------
   function makeLabel() {
     const canvas = document.createElement("canvas");
-    canvas.width = 256; canvas.height = 84;
+    canvas.width = 320; canvas.height = 104;
     const tex = new THREE.CanvasTexture(canvas);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
       map: tex, transparent: true, depthTest: false }));
-    sprite.scale.set(3.4, 1.12, 1);
-    sprite.position.y = 3.05;
+    sprite.scale.set(4.4, 1.43, 1);
+    sprite.position.y = 3.25;
     sprite.renderOrder = 20;
     return { sprite, canvas, tex, key: "" };
   }
@@ -221,23 +226,47 @@ window.Multiplayer = (function () {
     if (label.key === key) return;
     label.key = key;
     const ctx = label.canvas.getContext("2d");
-    ctx.clearRect(0, 0, 256, 84);
-    ctx.fillStyle = "rgba(8,15,32,0.78)";
-    ctx.fillRect(28, 4, 200, 52);
+    ctx.clearRect(0, 0, 320, 104);
+    ctx.fillStyle = "rgba(8,15,32,0.82)";
+    ctx.fillRect(24, 4, 272, 66);
     ctx.strokeStyle = locked ? "#22c55e" : "#38bdf8";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(28, 4, 200, 52);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(24, 4, 272, 66);
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 25px Arial";
+    ctx.font = "bold 34px Arial";
     ctx.textAlign = "center";
-    ctx.fillText((locked ? "🔒 " : "") + name, 128, 34);
+    ctx.textBaseline = "middle";
+    ctx.fillText((locked ? "🔒 " : "") + name, 160, 30, 258);
     // HP bar
     const frac = clamp(maxHp > 0 ? hp / maxHp : 0, 0, 1);
     ctx.fillStyle = "rgba(255,255,255,0.25)";
-    ctx.fillRect(48, 44, 160, 8);
+    ctx.fillRect(56, 52, 208, 11);
     ctx.fillStyle = frac > 0.45 ? "#22c55e" : frac > 0.2 ? "#f59e0b" : "#ef4444";
-    ctx.fillRect(48, 44, 160 * frac, 8);
+    ctx.fillRect(56, 52, 208 * frac, 11);
     label.tex.needsUpdate = true;
+  }
+
+  function ownDisplayName() {
+    if (window.Account && window.Account.getDisplayName && window.Account.getDisplayName()) {
+      return window.Account.getDisplayName();
+    }
+    if (myName) return myName;
+    try {
+      const saved = localStorage.getItem("iron_mp_name");
+      if (saved) return saved;
+    } catch (_) {}
+    return "Tum";
+  }
+  function refreshOwnLabel() {
+    if (!scene) return;
+    if (!ownLabel) {
+      ownLabel = makeLabel();
+      scene.add(ownLabel.sprite);
+    }
+    const name = sanitizeName(ownDisplayName());
+    ownLabelName = name;
+    ownLabel.key = "";
+    drawLabel(ownLabel, name, player ? player.hp : 100, player ? player.maxHp : 100, false);
   }
 
   // ---------- Remote / self tower on a plot ----------
@@ -623,12 +652,48 @@ window.Multiplayer = (function () {
     updatePill();
   }
 
+  // ---------- Online watch (before joining: list + minimap) ----------
+  async function watchPoll() {
+    if (joined) return;
+    try {
+      const docs = await listPlayers();
+      const now = Date.now();
+      watchList = docs.filter((d) => (d.ts || 0) > now - 20000);
+      updatePill();
+    } catch (_) { /* offline: keep last list */ }
+  }
+  function startWatch() {
+    if (watchTimer) return;
+    watchPoll();
+    watchTimer = setInterval(watchPoll, 5000);
+  }
+  function getOnlinePlayers() {
+    if (joined) {
+      return Array.from(remotes.values()).map((rec) => Object.assign({}, rec.data, {
+        x: rec.root.position.x, z: rec.root.position.z,
+      }));
+    }
+    return watchList.slice();
+  }
+  function teleportNearPlayer(id) {
+    const target = getOnlinePlayers().find((d) => d.id === id);
+    if (!target || !player) return;
+    player.pos.set((target.x || 0) + 3.2, 0, (target.z || 0) + 3.2);
+    player.vy = 0;
+    player.flying = false;
+    if (window.Collisions) window.Collisions.resolve(player.pos, 0.72, 2.0);
+    if (window.AudioFX && window.AudioFX.teleport) window.AudioFX.teleport();
+    toast("📍 " + sanitizeName(target.name) + " ke paas aa gaye!", "#4ade80");
+    publish(true);
+  }
+
   // ---------- Join / leave ----------
   async function join(name) {
     if (joined || joining) return joined;
     joining = true;
     try {
-      myName = sanitizeName(name);
+      myName = sanitizeName(name ||
+        (window.Account && window.Account.getDisplayName && window.Account.getDisplayName()) || "");
       try {
         localStorage.setItem("iron_mp_name", myName);
         let base = localStorage.getItem("iron_mp_id");
@@ -657,6 +722,7 @@ window.Multiplayer = (function () {
       }
 
       joined = true;
+      refreshOwnLabel();
       await patchDoc(myId, presenceData());
       selfTowerKey = "";
       publishTimer = setInterval(() => publish(false), PUBLISH_MS);
@@ -747,36 +813,56 @@ window.Multiplayer = (function () {
     if (joined) {
       const rows = Array.from(remotes.values()).map((rec) => {
         const d = rec.data;
-        return "<div class=\"setting-row\"><span>🌐 " + sanitizeName(d.name) +
-          " • Plot " + ((d.plot || 0) + 1) + " • Lv " + (d.level || 1) +
-          " • Floor " + (d.floors || 0) + "</span><b>" + (d.lock ? "🔒 Locked" : "🔓 Open") + "</b></div>";
+        return "<div class=\"setting-row\"><span>🟣 <b>" + sanitizeName(d.name) + "</b>" +
+          " • Lv " + (d.level || 1) + " • ❤️ " + Math.round(d.hp || 0) + "/" + Math.round(d.maxHp || 100) +
+          "<br><small>Plot " + ((d.plot || 0) + 1) + " • Floor " + (d.floors || 0) +
+          " • " + (d.lock ? "🔒 Locked" : "🔓 Open") + "</small></span>" +
+          "<button class=\"btn-secondary mp-find\" data-pid=\"" + rec.id + "\">📍 Find</button></div>";
       }).join("");
       window.UI.openModal("🌐 Multiplayer (" + (remotes.size + 1) + " online)",
         "<p style=\"font-size:13px;color:#cbd5e1\">Tum: <b>" + myName + "</b> • Plot " + (myPlot + 1) +
         " • Ghar lock: <b>" + ((state().lockTimer || 0) > 0 ? "🔒 ON (dusre andar nahi aa sakte)" : "🔓 OFF") + "</b></p>" +
         (rows || "<p style=\"font-size:13px;color:#94a3b8\">Abhi koi dusra player nahi hai. Link dost ko bhejo, wo bhi MULTI se join karega.</p>") +
         "<button class=\"btn-primary\" id=\"mpGoPlot\" style=\"width:100%;margin-top:10px\">🏠 Mere Plot Par Jao</button>" +
+        "<button class=\"btn-secondary\" id=\"mpRefresh\" style=\"width:100%;margin-top:8px\">🔄 List Refresh Karo</button>" +
         "<button class=\"btn-secondary\" id=\"mpLeave\" style=\"width:100%;margin-top:8px\">Multiplayer Leave Karo</button>",
         (el) => {
           el.querySelector("#mpGoPlot").onclick = () => { window.UI.closeModal(true); teleportToMyPlot(); };
+          el.querySelector("#mpRefresh").onclick = () => openJoinModal();
           el.querySelector("#mpLeave").onclick = () => { window.UI.closeModal(true); leave(false); };
+          el.querySelectorAll(".mp-find").forEach((b) => {
+            b.onclick = () => { window.UI.closeModal(true); teleportNearPlayer(b.dataset.pid); };
+          });
         });
       return;
     }
     let savedName = "";
     try { savedName = localStorage.getItem("iron_mp_name") || ""; } catch (_) {}
+    if (window.Account && window.Account.getDisplayName && window.Account.getDisplayName()) {
+      savedName = window.Account.getDisplayName();
+    }
+    const onlineRows = watchList.map((d) =>
+      "<div class=\"setting-row\"><span>🟣 <b>" + sanitizeName(d.name) + "</b> • Lv " + (d.level || 1) +
+      " • ❤️ " + Math.round(d.hp || 0) + "<br><small>Plot " + ((d.plot || 0) + 1) +
+      " • Floor " + (d.floors || 0) + " • " + (d.lock ? "🔒 Locked" : "🔓 Open") + "</small></span>" +
+      "<button class=\"btn-secondary mp-find\" data-pid=\"" + d.id + "\">📍 Find</button></div>").join("");
     window.UI.openModal("🌐 Multiplayer Join",
       "<p style=\"font-size:13px;color:#cbd5e1;line-height:1.55\">Dusre players ke saath khelo:<br>" +
       "• Sab ek dusre ko live dekhenge, naam aur HP ke saath<br>" +
       "• Har player ko apna <b>Plot</b> milega, wahan uski building banti dikhegi<br>" +
       "• <b>Lock ON</b> wala ghar dusre player ke liye band rahega, andar nahi aa sakta<br>" +
       "• Punch / power se dusre player ko mar sakte ho, kill par paise milenge</p>" +
+      "<b style=\"color:#e2e8f0\">🟣 Online Players (" + watchList.length + ")</b>" +
+      (onlineRows || "<p style=\"font-size:12px;color:#94a3b8\">Abhi koi online nahi dikha. JOIN karo, dost link khol kar join karega to yahan aur map par 🟣 dikhega.</p>") +
       "<label style=\"font-size:12px;color:#94a3b8\">Tumhara naam" +
       "<input class=\"form-input\" id=\"mpName\" maxlength=\"14\" placeholder=\"Jaise: Sanji\" value=\"" +
       sanitizeName(savedName === "" ? "" : savedName).replace(/"/g, "") + "\" style=\"margin-top:6px;padding:10px\" /></label>" +
       "<button class=\"btn-primary\" id=\"mpJoin\" style=\"width:100%;margin-top:12px;font-size:15px;padding:11px\">🌐 JOIN MULTIPLAYER</button>" +
       "<p style=\"font-size:11px;color:#64748b;margin-top:8px\">Join na ho to single player waise hi chalta rahega.</p>",
       (el) => {
+        el.querySelectorAll(".mp-find").forEach((b) => {
+          b.onclick = () => { window.UI.closeModal(true); teleportNearPlayer(b.dataset.pid); };
+        });
         const btn = el.querySelector("#mpJoin");
         btn.onclick = async () => {
           btn.disabled = true;
@@ -791,6 +877,17 @@ window.Multiplayer = (function () {
   // ---------- Per-frame update ----------
   function update(dt) {
     if (attackCooldown > 0) attackCooldown -= dt;
+    if (player && scene) {
+      if (!ownLabel) refreshOwnLabel();
+      if (ownLabel) {
+        ownLabel.sprite.position.set(player.pos.x, player.pos.y + 3.25, player.pos.z);
+        const nm = sanitizeName(ownDisplayName());
+        if (nm !== ownLabelName || Math.round(player.hp) !== ownLabel._hp) {
+          ownLabel._hp = Math.round(player.hp);
+          refreshOwnLabel();
+        }
+      }
+    }
     if (!joined || !player) return;
     const s = state();
     const now = performance.now() * 0.001;
@@ -890,6 +987,8 @@ window.Multiplayer = (function () {
     player = playerRef;
     onRespawn = respawnCb;
     try { buildDistrict(); } catch (e) { console.error("MP district", e); }
+    try { refreshOwnLabel(); } catch (e) { console.error("Own label", e); }
+    startWatch();
     updatePill();
     window.addEventListener("beforeunload", () => {
       if (!joined) return;
@@ -901,6 +1000,7 @@ window.Multiplayer = (function () {
 
   return {
     init, update, join, leave, tryAttack, openJoinModal, teleportToMyPlot,
+    getOnlinePlayers, teleportNearPlayer, refreshOwnLabel,
     isJoined: () => joined,
     getCount: () => (joined ? remotes.size + 1 : 0),
     PLOTS,
