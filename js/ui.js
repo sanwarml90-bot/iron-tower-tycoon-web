@@ -302,7 +302,12 @@ window.UI = (function () {
     $("hudLockPill").className = "pill interactive " + (lt > 0 ? "lock-ok" : "lock-off");
 
     const boss = window.Combat.getBoss();
-    $("hudBoss").textContent = boss ? window.t("bossHere") : `${Math.ceil(window.Combat.getBossTimer())}s`;
+    $("hudBoss").textContent = boss ? window.t("bossHere")
+      : window.IS_NIGHT ? `${Math.ceil(window.Combat.getBossTimer())}s` : "🌙 Raat";
+
+    // Day/night indicator (null-safe for old cached pages)
+    const timeEl = $("hudTime");
+    if (timeEl) timeEl.textContent = window.IS_NIGHT ? "🌙 Raat" : "☀️ Din";
 
     // Vitals
     $("hpFill").style.width = `${Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100))}%`;

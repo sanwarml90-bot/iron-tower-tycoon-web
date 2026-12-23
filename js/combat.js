@@ -5,7 +5,8 @@ window.Combat = (function () {
   let boss = null;
   let thief = null;
   let thiefSpawnTimer = 50;
-  let bossTimer = 180;
+  let bossTimer = 90; // counts down only at night; boss comes once per night
+  let wasNight = null; // null = first update not seen yet
   let projectiles = [];
   let beams = [];
   let particles = [];
@@ -38,8 +39,10 @@ window.Combat = (function () {
     cooldowns = {};
     window.BOSS_ACTIVE = false;
     window.THIEF_ACTIVE = false;
+    wasNight = null;
 
-    spawnInitialVillains();
+    // Monsters/villains only come at night — none at game start (daytime)
+    if (isNightNow()) spawnInitialVillains();
 
     // Pet Robot Dog (Bolt K9)
     if (!petDog) {
@@ -47,6 +50,26 @@ window.Combat = (function () {
       petDog.position.set(2.5, 0, 12);
       petDog.visible = false;
       scene.add(petDog);
+    }
+  }
+
+  // Night = dusk -> dawn, set every frame by World.update. Fallback computes
+  // it from saved timeOfDay so Combat.init (before first World.update) is safe.
+  function isNightNow() {
+    if (typeof window.IS_NIGHT === "boolean") return window.IS_NIGHT;
+    const t = (window.GAME_STATE && window.GAME_STATE.timeOfDay) || 0.42;
+    return Math.sin((t - 0.25) * Math.PI * 2) < 0.03;
+  }
+
+  // Dawn: every monster leaves. No rewards, they just despawn.
+  function despawnAllMonsters() {
+    villains.forEach((v) => scene.remove(v.mesh));
+    villains = [];
+    if (boss) {
+      scene.remove(boss.mesh);
+      boss = null;
+      window.BOSS_ACTIVE = false;
+      bossTimer = 90;
     }
   }
 
@@ -74,6 +97,7 @@ window.Combat = (function () {
   }
 
   function spawnVillainAt(zone, x, z) {
+    if (!isNightNow()) return; // monsters only spawn at night
     const pool = window.GAME_DATA.VILLAINS.filter((v) => v.zone === zone);
     const def = pool[Math.floor(Math.random() * pool.length)] || window.GAME_DATA.VILLAINS[0];
     const isGolden = window.ACTIVE_EVENT && window.ACTIVE_EVENT.id === "goldenVillains";
@@ -103,6 +127,10 @@ window.Combat = (function () {
 
   function summonBoss() {
     if (boss) return;
+    if (!isNightNow()) {
+      if (window.UI) window.UI.toast("🌙 Boss sirf raat ko aayega!", "#93c5fd");
+      return;
+    }
     const def = window.GAME_DATA.BOSS_DEF;
     const sc = getEnemyScale(window.GAME_STATE);
     const mesh = window.Models.createVillain(def);
@@ -243,7 +271,7 @@ window.Combat = (function () {
         scene.remove(target.mesh);
         boss = null;
         window.BOSS_ACTIVE = false;
-        bossTimer = 220;
+        bossTimer = 150;
         if (window.UI) window.UI.toast(`👑 BOSS DEFEATED! +$${Math.round(rew).toLocaleString()} +${target.def.crystals}💎 +Orbital Strike!`, "#fde047");
         window.Bridge.saveGame(state);
         window.Bridge.maybeShowInterstitial(true);
@@ -513,10 +541,27 @@ window.Combat = (function () {
       }
     }
 
-    // Boss timer
-    if (!boss) {
+    // Day/night monster cycle: monsters only exist at night.
+    const night = isNightNow();
+    if (wasNight === null) {
+      wasNight = night;
+      if (night && villains.length === 0) spawnInitialVillains();
+      if (!night && (villains.length > 0 || boss)) despawnAllMonsters();
+    } else if (night && !wasNight) {
+      wasNight = true;
+      spawnInitialVillains();
+      if (window.UI) window.UI.toast("🌙 Raat ho gayi! Monsters aa gaye, sambhal ke!", "#93c5fd");
+    } else if (!night && wasNight) {
+      wasNight = false;
+      despawnAllMonsters();
+      if (window.UI) window.UI.toast("☀️ Subah ho gayi! Monsters chale gaye.", "#fde047");
+    }
+
+    // Boss timer counts down only at night (boss event is night-only)
+    if (!boss && night) {
       bossTimer -= dt;
       if (bossTimer <= 0) {
+        bossTimer = 150;
         summonBoss();
       }
     }

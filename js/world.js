@@ -677,9 +677,18 @@ window.World = (function () {
   function update(dt, playerPos, state) {
     const now = performance.now() * 0.001;
 
-    // Day/Night Cycle
+    // Day/Night Cycle: LONG day (~8.75 min of daylight) + shorter night
+    // (~3.5 min). timeOfDay 0.25=dawn, 0.5=noon, 0.75=sunset, 0=midnight.
+    // Advance rate blends smoothly between night rate and day rate around
+    // dawn/dusk so the sun never visibly speeds up or slows down suddenly.
+    const DAY_RATE = 0.5 / 540;   // daylight half-cycle target 540s
+    const NIGHT_RATE = 0.5 / 210; // night half-cycle target 210s
     if (state.settings.autoCycle !== false) {
-      state.timeOfDay = (state.timeOfDay + dt * 0.0065) % 1.0;
+      const curElev = Math.sin((state.timeOfDay - 0.25) * Math.PI * 2);
+      let dayness = Math.max(0, Math.min(1, (curElev + 0.12) / 0.3));
+      dayness = dayness * dayness * (3 - 2 * dayness); // smoothstep
+      const rate = NIGHT_RATE + (DAY_RATE - NIGHT_RATE) * dayness;
+      state.timeOfDay = (state.timeOfDay + dt * rate) % 1.0;
     }
     const t = state.timeOfDay; // 0.0 midnight, 0.25 dawn, 0.5 noon, 0.75 sunset
     const sunAngle = (t - 0.25) * Math.PI * 2;
@@ -700,9 +709,12 @@ window.World = (function () {
     const isRain = weather === "rain" || isStorm;
     const isNight = sunElev < 0.08;
     const dayFactor = Math.max(0, Math.min(1, (sunElev + 0.18) / 0.65));
+    // Monsters/villains exist only at night (dusk -> dawn). Combat reads this.
+    window.IS_NIGHT = sunElev < 0.03;
+    window.DAY_FACTOR = dayFactor;
 
-    // Sky color blend
-    const nightCol = new THREE.Color(0x0b132b);
+    // Sky color blend (night sky is a brighter deep blue, never pitch black)
+    const nightCol = new THREE.Color(0x2a3f66);
     const sunsetCol = new THREE.Color(0xe9724c);
     const dayCol = new THREE.Color(isRain ? 0x4b5c6e : 0x62b6f5);
     const sky = nightCol.clone();
@@ -722,14 +734,20 @@ window.World = (function () {
 
     scene.background.copy(sky);
     scene.fog.color.copy(sky);
-    scene.fog.density = isStorm ? 0.0082 : isRain ? 0.0068 : 0.0046;
+    // Thinner fog at night so distant buildings/cars stay visible
+    scene.fog.density = isStorm ? 0.0082 : isRain ? 0.0068 : 0.0032 + dayFactor * 0.0014;
 
-    sunLight.intensity = isStorm ? 0.35 : 0.15 + dayFactor * 0.7; // was 1.15 max: top faces blew out white
-    hemiLight.intensity = 0.32 + dayFactor * 0.23;
+    // Bright night: the directional light becomes moonlight (cool blue,
+    // 0.38 floor instead of 0.15) and hemisphere ambient floor rises
+    // 0.32 -> 0.52, so character/cars/buildings are clearly visible.
+    // Daytime max is unchanged (0.85 sun + 0.57 hemi) to avoid white blow-out.
+    sunLight.intensity = isStorm ? 0.4 : 0.38 + dayFactor * 0.47;
+    sunLight.color.copy(new THREE.Color(0xa9c6ff)).lerp(new THREE.Color(0xfff6dc), dayFactor);
+    hemiLight.intensity = 0.52 + dayFactor * 0.05;
     starField.material.opacity = isNight && !isRain ? 0.85 : 0.0;
 
-    // Streetlights glow at night / rain
-    const lampEm = isNight || isRain ? 2.4 : 0.15;
+    // Streetlights glow stronger at night / rain
+    const lampEm = isNight || isRain ? 3.4 : 0.15;
     for (let i = 0; i < streetGlows.length; i++) {
       streetGlows[i].emissiveIntensity = lampEm;
     }

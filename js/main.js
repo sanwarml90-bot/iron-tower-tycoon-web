@@ -765,7 +765,10 @@
       eventTimer -= dt;
       if (eventTimer <= 0) {
         eventTimer = 105 + Math.random() * 45;
-        const ev = window.GAME_DATA.EVENTS[Math.floor(Math.random() * window.GAME_DATA.EVENTS.length)];
+        // Boss / Golden Villains events are night-only (monsters sleep in day)
+        const pool = window.GAME_DATA.EVENTS.filter((e) =>
+          window.IS_NIGHT || (e.id !== "bossEvent" && e.id !== "goldenVillains"));
+        const ev = pool[Math.floor(Math.random() * pool.length)];
         window.ACTIVE_EVENT = Object.assign({ remain: ev.duration }, ev);
         window.UI.toast(`🔥 EVENT: ${state.settings.lang === "hi" ? ev.hi : ev.en}`, ev.color);
         if (ev.id === "bossEvent") window.Combat.summonBoss();
